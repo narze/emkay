@@ -51,8 +51,14 @@ export function currentDevice(): Device {
   }
 }
 
-export function mustInstall(platform: Platform, standalone: boolean): boolean {
-  return platform !== "desktop" && !standalone
+// Only the production deployment has the gate. Preview deployments and local
+// builds open in a browser tab, so changes can be checked on a phone.
+export function mustInstall(
+  platform: Platform,
+  standalone: boolean,
+  vercelEnv: string,
+): boolean {
+  return vercelEnv === "production" && platform !== "desktop" && !standalone
 }
 
 // An Android intent URL that opens the same page in Chrome from an in-app
