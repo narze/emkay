@@ -168,7 +168,13 @@
   // The POS rejects a code from a phone with an incorrect clock as expired,
   // so the time comes from the emkay host when the two are different. Until
   // the host answers, and when it cannot be reached, the phone clock is used.
-  const hostClock = clockSync(() => fetchClockOffset(import.meta.env.BASE_URL), refreshQr)
+  const hostClock = clockSync(
+    () => fetchClockOffset(import.meta.env.BASE_URL),
+    refreshQr,
+    (synced) => (clockSynced = synced),
+  )
+  // False while the QR is on the phone clock, which the card marks with a dot.
+  let clockSynced = false
   const currentTime = () => Date.now() + hostClock.offset()
   // How often the time request is sent again after one that failed.
   const clockRetry = 3_000
@@ -419,7 +425,13 @@
                   datetime={now.toISOString()}
                   aria-live="off"
                 >
-                  {clock}
+                  <span class="clock-text">
+                    {clock}{#if !clockSynced}<span
+                        class="clock-unsynced"
+                        role="img"
+                        aria-label="Server time is not loaded"
+                      ></span>{/if}
+                  </span>
                 </time>
               </div>
 
