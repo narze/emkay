@@ -47,3 +47,57 @@ export async function fetchClockOffset(
     return null
   }
 }
+
+export type ClockSync = {
+  /** Milliseconds to add to the device clock. 0 until there is an answer. */
+  offset: () => number
+  /** Asks for the offset, unless there is an answer or a request in progress. */
+  sync: () => Promise<void>
+  /** Forgets that there is an answer, because the device clock can be different now. */
+  invalidate: () => void
+}
+
+/**
+ * Keeps the clock offset that `ask` gives. A request that fails changes
+ * nothing, so the page can call `sync` again and again until one succeeds.
+ * `onChange` runs when the offset becomes different.
+ */
+export function clockSync(
+  ask: () => Promise<number | null>,
+  onChange: () => void,
+): ClockSync {
+  let offset = 0
+  let synced = false
+  let pending = false
+  // Goes up when the page was away. An answer to a request from before that
+  // compares two different device clocks, so it is dropped.
+  let generation = 0
+
+  return {
+    offset: () => offset,
+
+    async sync() {
+      if (synced || pending) return
+
+      const asked = generation
+      pending = true
+      const answer = await ask()
+      if (asked !== generation) return
+
+      pending = false
+      if (answer === null) return
+
+      synced = true
+      if (answer === offset) return
+
+      offset = answer
+      onChange()
+    },
+
+    invalidate() {
+      generation += 1
+      synced = false
+      pending = false
+    },
+  }
+}

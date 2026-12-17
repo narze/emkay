@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 
-import { clockOffset, fetchClockOffset } from "./clock"
+import { clockOffset, clockSync, fetchClockOffset } from "./clock"
 
 const header = "Thu, 17 Dec 2026 15:04:22 GMT"
 // The header drops the milliseconds, so the middle of that second is the best estimate.
@@ -51,5 +51,107 @@ describe("fetchClockOffset", () => {
     })
 
     expect(await fetchClockOffset("/", fetchFn)).toBeNull()
+  })
+})
+
+describe("clockSync", () => {
+  // A time request that the test answers when it wants.
+  function setup() {
+    const answers: ((offset: number | null) => void)[] = []
+    const ask = vi.fn(() => new Promise<number | null>((resolve) => answers.push(resolve)))
+    const onChange = vi.fn()
+    const clock = clockSync(ask, onChange)
+    const answer = async (offset: number | null) => {
+      answers.shift()!(offset)
+      await Promise.resolve()
+    }
+    return { ask, onChange, clock, answer }
+  }
+
+  it("uses the device clock until there is an answer", () => {
+    const { clock } = setup()
+
+    void clock.sync()
+    expect(clock.offset()).toBe(0)
+  })
+
+  it("applies the answer and tells the page", async () => {
+    const { clock, onChange, answer } = setup()
+
+    void clock.sync()
+    await answer(600_000)
+    expect(clock.offset()).toBe(600_000)
+    expect(onChange).toHaveBeenCalledTimes(1)
+  })
+
+  it("asks again after a request that failed", async () => {
+    const { ask, clock, onChange, answer } = setup()
+
+    void clock.sync()
+    await answer(null)
+    expect(clock.offset()).toBe(0)
+    expect(onChange).not.toHaveBeenCalled()
+
+    void clock.sync()
+    expect(ask).toHaveBeenCalledTimes(2)
+    await answer(600_000)
+    expect(clock.offset()).toBe(600_000)
+  })
+
+  it("does not ask again when it has an answer", async () => {
+    const { ask, clock, answer } = setup()
+
+    void clock.sync()
+    await answer(0)
+    void clock.sync()
+    expect(ask).toHaveBeenCalledTimes(1)
+  })
+
+  it("sends one request at a time", () => {
+    const { ask, clock } = setup()
+
+    void clock.sync()
+    void clock.sync()
+    expect(ask).toHaveBeenCalledTimes(1)
+  })
+
+  it("does not tell the page when the answer is the same", async () => {
+    const { clock, onChange, answer } = setup()
+
+    void clock.sync()
+    await answer(0)
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it("asks again after the page was away, and keeps the offset until the answer", async () => {
+    const { ask, clock, answer } = setup()
+
+    void clock.sync()
+    await answer(600_000)
+
+    clock.invalidate()
+    expect(clock.offset()).toBe(600_000)
+    void clock.sync()
+    expect(ask).toHaveBeenCalledTimes(2)
+    await answer(0)
+    expect(clock.offset()).toBe(0)
+  })
+
+  it("drops an answer to a request from before the page was away", async () => {
+    const { ask, clock, onChange, answer } = setup()
+
+    // The clock can change between the request and its answer, which makes
+    // the answer wrong.
+    void clock.sync()
+    clock.invalidate()
+    void clock.sync()
+    expect(ask).toHaveBeenCalledTimes(2)
+
+    await answer(-7_200_000)
+    expect(clock.offset()).toBe(0)
+    expect(onChange).not.toHaveBeenCalled()
+
+    await answer(600_000)
+    expect(clock.offset()).toBe(600_000)
   })
 })
