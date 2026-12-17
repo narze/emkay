@@ -416,6 +416,24 @@ h2 {
   line-height: 16.5px;
 }
 
+.clock-text {
+  position: relative;
+  display: inline-block;
+}
+
+/* Shown while the time is that of the phone and not that of the server. It
+   hangs after the time, in the padding of the pill, so the time stays put. */
+.clock-unsynced {
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  width: 4px;
+  height: 4px;
+  margin: -2px 0 0 3px;
+  border-radius: 50%;
+  background: #ed1c24;
+}
+
 .screenshot-note {
   width: 100%;
   color: #252525;

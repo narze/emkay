@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 import { compareQr, describeTier, parseQrValue, toTestSamples } from "./qrDebug"
 
 const member = { cardNumber: "1126082006025800", tierId: 3, expireDate: "2026-12-31" }
-const now = new Date(2026, 8, 2, 23, 24, 10)
+const now = new Date("2026-09-02T23:24:10+07:00")
 
 // Captured from GetCustomerCard; also the samples of qr.test.ts.
 const real = [
@@ -101,8 +101,21 @@ describe("compareQr", () => {
   })
 
   it("reports how far the code's clock is from this device", () => {
-    const result = compareQr(real[3], member, new Date(2026, 8, 2, 23, 24, 25))
+    const result = compareQr(real[3], member, new Date("2026-09-02T23:24:25+07:00"))
     expect(result.ok && result.skewSeconds).toBe(-15)
+  })
+
+  it("does not count the time zone of the device as clock skew", () => {
+    const deviceTimeZone = process.env.TZ
+    process.env.TZ = "America/Los_Angeles"
+    try {
+      const result = compareQr(real[3], member, new Date("2026-09-02T23:24:25+07:00"))
+      expect(result.ok && result.match).toBe(true)
+      expect(result.ok && result.skewSeconds).toBe(-15)
+    } finally {
+      if (deviceTimeZone === undefined) delete process.env.TZ
+      else process.env.TZ = deviceTimeZone
+    }
   })
 })
 

@@ -3,7 +3,7 @@
   import { format, formatDistanceStrict } from "date-fns"
   import QRCode from "qrcode"
 
-  import { parseTimestamp } from "./qr"
+  import { inThailand, parseTimestamp } from "./qr"
   import { compareQr, toTestSamples, type Member } from "./qrDebug"
   import { drawQr, qrOptions, qrSegments } from "./qrRender"
   import { decodeQr, type DecodedQr } from "./zxing"
@@ -15,7 +15,7 @@
 
   type Scan = {
     raw: string
-    /** When it was scanned, on this device's clock. */
+    /** When it was scanned, on the clock of emkay. */
     at: number
     source: "camera" | "paste"
     structure?: Structure
@@ -23,7 +23,16 @@
     crop?: string
   }
 
-  let { member, onclose }: { member: Member; onclose: () => void } = $props()
+  let {
+    member,
+    currentTime = Date.now,
+    onclose,
+  }: {
+    member: Member
+    /** The time emkay puts in its codes: the clock of the phone, corrected. */
+    currentTime?: () => number
+    onclose: () => void
+  } = $props()
 
   const storageKey = "emkay-qr-debug"
   const maxScans = 200
@@ -112,7 +121,7 @@
       const { text: _, corners: __, ...rest } = decoded
       structure = rest
     }
-    scans = [{ raw, at: Date.now(), source, structure, crop }, ...scans].slice(0, maxScans)
+    scans = [{ raw, at: currentTime(), source, structure, crop }, ...scans].slice(0, maxScans)
     selectedIndex = 0
     navigator.vibrate?.(30)
   }
@@ -214,10 +223,10 @@
   }
 
   function skewText(seconds: number) {
-    if (seconds === 0) return "same second as this phone"
+    if (seconds === 0) return "same second as emkay"
     const amount =
       Math.abs(seconds) < 120 ? `${Math.abs(seconds)} s` : formatDistanceStrict(0, seconds * 1000)
-    return seconds < 0 ? `${amount} behind this phone` : `${amount} ahead of this phone`
+    return seconds < 0 ? `${amount} behind emkay` : `${amount} ahead of emkay`
   }
 
   function closeOnEscape(event: KeyboardEvent) {
@@ -412,7 +421,7 @@
               {outcomes[index] === "match" ? "✓" : outcomes[index] === "mismatch" ? "✗" : "?"}
             </span>
             <time datetime={new Date(scan.at).toISOString()}>
-              {format(scan.at, "HH:mm:ss")}
+              {format(inThailand(scan.at), "HH:mm:ss")}
             </time>
             <code>{scan.raw}</code>
           </button>

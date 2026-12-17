@@ -5,8 +5,10 @@
   import ProfileMenu from "./lib/ProfileMenu.svelte"
 
   import member from "../../scraper/data.json"
-  import { buildQrValue } from "./lib/qr"
+  import { clockSync, fetchClockOffset } from "./lib/clock"
+  import { buildQrValue, inThailand } from "./lib/qr"
   import { drawQr } from "./lib/qrRender"
+  import { onResume } from "./lib/resume"
   import { secretTaps } from "./lib/secretTaps"
   import background from "./assets/mkone/img/background.jpg"
   import brandHakata from "./assets/mkone/img/brand-hakata.png"
@@ -163,7 +165,20 @@
   // switches which tier's privileges are listed.
   const memberTier = tiers[memberTierId - 1]
 
-  const loadedAt = new Date()
+  // The POS rejects a code from a phone with an incorrect clock as expired,
+  // so the time comes from the emkay host when the two are different. Until
+  // the host answers, and when it cannot be reached, the phone clock is used.
+  const hostClock = clockSync(
+    () => fetchClockOffset(import.meta.env.BASE_URL),
+    refreshQr,
+    (synced) => (clockSynced = synced),
+  )
+  // False while the QR is on the phone clock, which the card marks with a dot.
+  let clockSynced = false
+  const currentTime = () => Date.now() + hostClock.offset()
+  // How often the time request is sent again after one that failed.
+  const clockRetry = 3_000
+  const loadedAt = new Date(currentTime())
   // How often the QR is reissued with a fresh timestamp.
   const qrLifetime = 10_000
   // The MK ONE mark over the middle of the QR costs a little scan reliability,
@@ -192,7 +207,7 @@
   function navigate(page: Page) {
     activePage = page
     // A tap on My Card always shows a fresh QR, even if the card is already open.
-    if (page === "card") qrAt = new Date()
+    if (page === "card") qrAt = new Date(currentTime())
     window.scrollTo({ top: 0, behavior: "instant" })
   }
 
@@ -213,8 +228,9 @@
   // The viewport takes the height of the tier on show, so the page below it
   // does not jump as the track slides between tiers of different lengths.
   $: panelHeight = panelHeights[activeTier] ?? 0
-  $: today = format(now, "d MMM yyyy")
-  $: clock = format(now, "hh:mm:ss a")
+  // Thailand time, as in the QR, on a phone that is set to any time zone.
+  $: today = format(inThailand(now), "d MMM yyyy")
+  $: clock = format(inThailand(now), "hh:mm:ss a")
 
   function tiltCard(event: PointerEvent) {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return
@@ -267,16 +283,34 @@
     return window.setTimeout(() => window.alert(motdMessage), motdDelay)
   }
 
+  function refreshQr() {
+    now = new Date(currentTime())
+    qrAt = now
+  }
+
   onMount(() => {
     const motdTimer = showMotd()
 
+    void hostClock.sync()
+    // Does nothing after the host has answered.
+    const clockTimer = window.setInterval(() => void hostClock.sync(), clockRetry)
+
     const timer = window.setInterval(() => {
-      now = new Date()
+      now = new Date(currentTime())
     }, 1_000)
 
     const qrTimer = window.setInterval(() => {
-      qrAt = new Date()
+      qrAt = new Date(currentTime())
     }, qrLifetime)
+
+    // The timers stop while the app is in the background, so the code on
+    // screen is old at the moment the member shows it to the staff.
+    // The member can also have changed the clock in that time.
+    const stopResume = onResume(() => {
+      hostClock.invalidate()
+      refreshQr()
+      void hostClock.sync()
+    })
 
     const trackScroll = () => {
       scrolled = window.scrollY > 25
@@ -289,6 +323,8 @@
       window.clearTimeout(motdTimer)
       window.clearInterval(timer)
       window.clearInterval(qrTimer)
+      window.clearInterval(clockTimer)
+      stopResume()
       window.removeEventListener("scroll", trackScroll)
     }
   })
@@ -389,7 +425,13 @@
                   datetime={now.toISOString()}
                   aria-live="off"
                 >
-                  {clock}
+                  <span class="clock-text">
+                    {clock}{#if !clockSynced}<span
+                        class="clock-unsynced"
+                        role="img"
+                        aria-label="Server time is not loaded"
+                      ></span>{/if}
+                  </span>
                 </time>
               </div>
 
@@ -521,6 +563,7 @@
           tierId: memberTierId,
           expireDate: member.expire_date,
         }}
+        {currentTime}
         onclose={() => (debugOpen = false)}
       />
     {/await}

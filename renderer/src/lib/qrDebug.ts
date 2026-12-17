@@ -76,7 +76,7 @@ export type Comparison =
       digits: Row
       /** The scanned card, tier and expiry against what emkay shows. */
       member: Row[]
-      /** Seconds the code's timestamp is ahead (+) or behind (-) this device. */
+      /** Seconds the code's timestamp is ahead (+) or behind (-) `now`. */
       skewSeconds: number
     }
   | { ok: false; raw: string; reason: string }
