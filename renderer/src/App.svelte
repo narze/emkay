@@ -5,8 +5,10 @@
   import ProfileMenu from "./lib/ProfileMenu.svelte"
 
   import member from "../../scraper/data.json"
+  import { fetchClockOffset } from "./lib/clock"
   import { buildQrValue, inThailand } from "./lib/qr"
   import { drawQr } from "./lib/qrRender"
+  import { onResume } from "./lib/resume"
   import { secretTaps } from "./lib/secretTaps"
   import background from "./assets/mkone/img/background.jpg"
   import brandHakata from "./assets/mkone/img/brand-hakata.png"
@@ -163,7 +165,10 @@
   // switches which tier's privileges are listed.
   const memberTier = tiers[memberTierId - 1]
 
-  const loadedAt = new Date()
+  // Milliseconds to add to the clock of the phone to get the correct time.
+  let clockOffset = 0
+  const currentTime = () => Date.now() + clockOffset
+  const loadedAt = new Date(currentTime())
   // How often the QR is reissued with a fresh timestamp.
   const qrLifetime = 10_000
   // The MK ONE mark over the middle of the QR costs a little scan reliability,
@@ -192,7 +197,7 @@
   function navigate(page: Page) {
     activePage = page
     // A tap on My Card always shows a fresh QR, even if the card is already open.
-    if (page === "card") qrAt = new Date()
+    if (page === "card") qrAt = new Date(currentTime())
     window.scrollTo({ top: 0, behavior: "instant" })
   }
 
@@ -268,16 +273,40 @@
     return window.setTimeout(() => window.alert(motdMessage), motdDelay)
   }
 
+  function refreshQr() {
+    now = new Date(currentTime())
+    qrAt = now
+  }
+
+  // The POS rejects a code from a phone with an incorrect clock as expired,
+  // so the time comes from the emkay host when the two are different.
+  async function syncClock() {
+    const offset = await fetchClockOffset(import.meta.env.BASE_URL)
+    if (offset === null || offset === clockOffset) return
+
+    clockOffset = offset
+    refreshQr()
+  }
+
   onMount(() => {
     const motdTimer = showMotd()
 
+    void syncClock()
+
     const timer = window.setInterval(() => {
-      now = new Date()
+      now = new Date(currentTime())
     }, 1_000)
 
     const qrTimer = window.setInterval(() => {
-      qrAt = new Date()
+      qrAt = new Date(currentTime())
     }, qrLifetime)
+
+    // The timers stop while the app is in the background, so the code on
+    // screen is old at the moment the member shows it to the staff.
+    const stopResume = onResume(() => {
+      refreshQr()
+      void syncClock()
+    })
 
     const trackScroll = () => {
       scrolled = window.scrollY > 25
@@ -290,6 +319,7 @@
       window.clearTimeout(motdTimer)
       window.clearInterval(timer)
       window.clearInterval(qrTimer)
+      stopResume()
       window.removeEventListener("scroll", trackScroll)
     }
   })
@@ -522,6 +552,7 @@
           tierId: memberTierId,
           expireDate: member.expire_date,
         }}
+        {currentTime}
         onclose={() => (debugOpen = false)}
       />
     {/await}
