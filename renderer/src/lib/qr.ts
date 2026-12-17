@@ -1,4 +1,16 @@
+import { TZDate } from "@date-fns/tz"
 import { format } from "date-fns"
+
+/**
+ * The time zone of all MKONE timestamps. The MK server makes the real codes,
+ * so they are in Thailand time on a phone that is set to any time zone.
+ */
+export const timeZone = "Asia/Bangkok"
+
+/** The same instant as a date that formats in Thailand time. */
+export function inThailand(date: Date | number): TZDate {
+  return new TZDate(Number(date), timeZone)
+}
 
 // Verhoeff check digit tables (dihedral group D5).
 const D = [
@@ -46,11 +58,11 @@ export function secondCheckDigit(a: number): number {
   return D[1][a]
 }
 
-/** The yyyyMMddHHmmss timestamp of a payload as a local Date. */
-export function parseTimestamp(timestamp: string): Date {
+/** The yyyyMMddHHmmss timestamp of a payload, which is in Thailand time. */
+export function parseTimestamp(timestamp: string): TZDate {
   const part = (start: number, length = 2) =>
     Number(timestamp.slice(start, start + length))
-  return new Date(part(0, 4), part(4) - 1, part(6), part(8), part(10), part(12))
+  return new TZDate(part(0, 4), part(4) - 1, part(6), part(8), part(10), part(12), timeZone)
 }
 
 export type QrInput = {
@@ -60,7 +72,7 @@ export type QrInput = {
   tierId: number
   /** Card expiry as yyyy-MM-dd. */
   expireDate: string
-  /** Time the QR is generated. Encoded in local time. */
+  /** Time the QR is generated. Encoded in Thailand time. */
   at: Date
 }
 
@@ -73,7 +85,7 @@ export type QrInput = {
  * multiplied by 1 in the Verhoeff D5 group (row 1 of the D table).
  */
 export function buildQrValue({ cardNumber, tierId, expireDate, at }: QrInput): string {
-  const timestamp = format(at, "yyyyMMddHHmmss")
+  const timestamp = format(inThailand(at), "yyyyMMddHHmmss")
   const expire = expireDate.replaceAll("-", "")
   const a = verhoeff(`${cardNumber}${tierId}${timestamp}`)
   const c = secondCheckDigit(a)

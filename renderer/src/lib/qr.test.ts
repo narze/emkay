@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it } from "vitest"
 
-import { buildQrValue, verhoeff } from "./qr"
+import { buildQrValue, parseTimestamp, verhoeff } from "./qr"
 
 // Samples captured from GetCustomerCard for card 1126082006025800 (tier_id 3).
 const samples: [string, string][] = [
@@ -13,6 +13,7 @@ const samples: [string, string][] = [
   ["20260902233206", "W|1126082006025800395|20261231|20260902233206"],
 ]
 
+// The instant of a yyyyMMddHHmmss timestamp in Thailand time (UTC+7).
 function toDate(ts: string): Date {
   const [y, mo, d, h, mi, s] = [
     ts.slice(0, 4),
@@ -21,9 +22,19 @@ function toDate(ts: string): Date {
     ts.slice(8, 10),
     ts.slice(10, 12),
     ts.slice(12, 14),
-  ].map(Number)
-  return new Date(y, mo - 1, d, h, mi, s)
+  ]
+  return new Date(`${y}-${mo}-${d}T${h}:${mi}:${s}+07:00`)
 }
+
+// Node reads TZ again when it changes, so a test can stand in for a phone that
+// is set to another time zone.
+const deviceTimeZone = process.env.TZ
+const timeZones = ["Asia/Bangkok", "UTC", "Asia/Tokyo", "America/Los_Angeles"]
+
+afterEach(() => {
+  if (deviceTimeZone === undefined) delete process.env.TZ
+  else process.env.TZ = deviceTimeZone
+})
 
 describe("verhoeff", () => {
   it("computes the standard Verhoeff check digit", () => {
@@ -45,5 +56,23 @@ describe("buildQrValue", () => {
       at: toDate(ts),
     })
     expect(value).toBe(expected)
+  })
+})
+
+describe("Thailand time", () => {
+  it.each(timeZones)("encodes Thailand time on a device set to %s", (timeZone) => {
+    process.env.TZ = timeZone
+    const value = buildQrValue({
+      cardNumber: "1126082006025800",
+      tierId: 3,
+      expireDate: "2026-12-31",
+      at: new Date("2026-09-02T15:46:27Z"),
+    })
+    expect(value).toBe("W|1126082006025800340|20261231|20260902224627")
+  })
+
+  it.each(timeZones)("reads a timestamp as Thailand time on a device set to %s", (timeZone) => {
+    process.env.TZ = timeZone
+    expect(parseTimestamp("20260902224627").getTime()).toBe(Date.UTC(2026, 8, 2, 15, 46, 27))
   })
 })

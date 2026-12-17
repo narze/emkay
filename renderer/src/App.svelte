@@ -5,7 +5,7 @@
   import ProfileMenu from "./lib/ProfileMenu.svelte"
 
   import member from "../../scraper/data.json"
-  import { buildQrValue } from "./lib/qr"
+  import { buildQrValue, inThailand } from "./lib/qr"
   import { drawQr } from "./lib/qrRender"
   import { secretTaps } from "./lib/secretTaps"
   import background from "./assets/mkone/img/background.jpg"
@@ -213,8 +213,9 @@
   // The viewport takes the height of the tier on show, so the page below it
   // does not jump as the track slides between tiers of different lengths.
   $: panelHeight = panelHeights[activeTier] ?? 0
-  $: today = format(now, "d MMM yyyy")
-  $: clock = format(now, "hh:mm:ss a")
+  // Thailand time, as in the QR, on a phone that is set to any time zone.
+  $: today = format(inThailand(now), "d MMM yyyy")
+  $: clock = format(inThailand(now), "hh:mm:ss a")
 
   function tiltCard(event: PointerEvent) {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return
