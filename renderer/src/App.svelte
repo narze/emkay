@@ -191,6 +191,8 @@
 
   function navigate(page: Page) {
     activePage = page
+    // A tap on My Card always shows a fresh QR, even if the card is already open.
+    if (page === "card") qrAt = new Date()
     window.scrollTo({ top: 0, behavior: "instant" })
   }
 
