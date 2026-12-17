@@ -5,7 +5,7 @@
   import ProfileMenu from "./lib/ProfileMenu.svelte"
 
   import member from "../../scraper/data.json"
-  import { fetchClockOffset } from "./lib/clock"
+  import { clockSync, fetchClockOffset } from "./lib/clock"
   import { buildQrValue, inThailand } from "./lib/qr"
   import { drawQr } from "./lib/qrRender"
   import { onResume } from "./lib/resume"
@@ -165,9 +165,13 @@
   // switches which tier's privileges are listed.
   const memberTier = tiers[memberTierId - 1]
 
-  // Milliseconds to add to the clock of the phone to get the correct time.
-  let clockOffset = 0
-  const currentTime = () => Date.now() + clockOffset
+  // The POS rejects a code from a phone with an incorrect clock as expired,
+  // so the time comes from the emkay host when the two are different. Until
+  // the host answers, and when it cannot be reached, the phone clock is used.
+  const hostClock = clockSync(() => fetchClockOffset(import.meta.env.BASE_URL), refreshQr)
+  const currentTime = () => Date.now() + hostClock.offset()
+  // How often the time request is sent again after one that failed.
+  const clockRetry = 3_000
   const loadedAt = new Date(currentTime())
   // How often the QR is reissued with a fresh timestamp.
   const qrLifetime = 10_000
@@ -278,20 +282,12 @@
     qrAt = now
   }
 
-  // The POS rejects a code from a phone with an incorrect clock as expired,
-  // so the time comes from the emkay host when the two are different.
-  async function syncClock() {
-    const offset = await fetchClockOffset(import.meta.env.BASE_URL)
-    if (offset === null || offset === clockOffset) return
-
-    clockOffset = offset
-    refreshQr()
-  }
-
   onMount(() => {
     const motdTimer = showMotd()
 
-    void syncClock()
+    void hostClock.sync()
+    // Does nothing after the host has answered.
+    const clockTimer = window.setInterval(() => void hostClock.sync(), clockRetry)
 
     const timer = window.setInterval(() => {
       now = new Date(currentTime())
@@ -303,9 +299,11 @@
 
     // The timers stop while the app is in the background, so the code on
     // screen is old at the moment the member shows it to the staff.
+    // The member can also have changed the clock in that time.
     const stopResume = onResume(() => {
+      hostClock.invalidate()
       refreshQr()
-      void syncClock()
+      void hostClock.sync()
     })
 
     const trackScroll = () => {
@@ -319,6 +317,7 @@
       window.clearTimeout(motdTimer)
       window.clearInterval(timer)
       window.clearInterval(qrTimer)
+      window.clearInterval(clockTimer)
       stopResume()
       window.removeEventListener("scroll", trackScroll)
     }
