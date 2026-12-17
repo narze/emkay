@@ -49,10 +49,16 @@ describe("detectInAppBrowser", () => {
 
 describe("mustInstall", () => {
   it("gates phones outside the home screen only", () => {
-    expect(mustInstall("ios", false)).toBe(true)
-    expect(mustInstall("android", false)).toBe(true)
-    expect(mustInstall("ios", true)).toBe(false)
-    expect(mustInstall("desktop", false)).toBe(false)
+    expect(mustInstall("ios", false, "production")).toBe(true)
+    expect(mustInstall("android", false, "production")).toBe(true)
+    expect(mustInstall("ios", true, "production")).toBe(false)
+    expect(mustInstall("desktop", false, "production")).toBe(false)
+  })
+
+  it("gates the production deployment only", () => {
+    expect(mustInstall("ios", false, "preview")).toBe(false)
+    expect(mustInstall("android", false, "development")).toBe(false)
+    expect(mustInstall("ios", false, "")).toBe(false)
   })
 })
 

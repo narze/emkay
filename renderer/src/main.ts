@@ -10,9 +10,11 @@ import {
 } from "./lib/install"
 import { mount } from "svelte"
 
-// The dev server skips the gate, so the card can be worked on in a browser tab.
-const gated =
-  !import.meta.env.DEV && mustInstall(detectPlatform(currentDevice()), isStandalone())
+const gated = mustInstall(
+  detectPlatform(currentDevice()),
+  isStandalone(),
+  import.meta.env.VERCEL_ENV,
+)
 
 const app = mount(gated ? InstallGate : App, {
   target: document.getElementById("app")!,
