@@ -60,12 +60,13 @@ describe("clockSync", () => {
     const answers: ((offset: number | null) => void)[] = []
     const ask = vi.fn(() => new Promise<number | null>((resolve) => answers.push(resolve)))
     const onChange = vi.fn()
-    const clock = clockSync(ask, onChange)
+    const onSynced = vi.fn()
+    const clock = clockSync(ask, onChange, onSynced)
     const answer = async (offset: number | null) => {
       answers.shift()!(offset)
       await Promise.resolve()
     }
-    return { ask, onChange, clock, answer }
+    return { ask, onChange, onSynced, clock, answer }
   }
 
   it("uses the device clock until there is an answer", () => {
@@ -153,5 +154,48 @@ describe("clockSync", () => {
 
     await answer(600_000)
     expect(clock.offset()).toBe(600_000)
+  })
+
+  it("says when the server time is loaded", async () => {
+    const { clock, onSynced, answer } = setup()
+
+    void clock.sync()
+    expect(clock.synced()).toBe(false)
+
+    // A correct device clock gives the offset 0, which is also an answer.
+    await answer(0)
+    expect(clock.synced()).toBe(true)
+    expect(onSynced.mock.calls).toEqual([[true]])
+  })
+
+  it("does not say that the server time is loaded after a request that failed", async () => {
+    const { clock, onSynced, answer } = setup()
+
+    void clock.sync()
+    await answer(null)
+    expect(clock.synced()).toBe(false)
+    expect(onSynced).not.toHaveBeenCalled()
+  })
+
+  it("says that the server time is not loaded after the page was away", async () => {
+    const { clock, onSynced, answer } = setup()
+
+    void clock.sync()
+    await answer(600_000)
+    clock.invalidate()
+    expect(clock.synced()).toBe(false)
+
+    void clock.sync()
+    await answer(600_000)
+    expect(clock.synced()).toBe(true)
+    expect(onSynced.mock.calls).toEqual([[true], [false], [true]])
+  })
+
+  it("says nothing when the page was away before the first answer", () => {
+    const { clock, onSynced } = setup()
+
+    void clock.sync()
+    clock.invalidate()
+    expect(onSynced).not.toHaveBeenCalled()
   })
 })
