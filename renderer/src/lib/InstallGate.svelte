@@ -8,6 +8,7 @@
     currentDevice,
     detectInAppBrowser,
     detectPlatform,
+    isAppInstalled,
     lineExternalParam,
   } from "./install"
 
@@ -57,6 +58,12 @@
 
     window.addEventListener("beforeinstallprompt", capturePrompt)
     window.addEventListener("appinstalled", markInstalled)
+
+    // Chrome sends no install prompt when the app is already installed, so
+    // point the member to the home screen instead of the install steps.
+    isAppInstalled(navigator as Parameters<typeof isAppInstalled>[0]).then((found) => {
+      if (found) markInstalled()
+    })
 
     return () => {
       window.removeEventListener("beforeinstallprompt", capturePrompt)

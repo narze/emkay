@@ -43,6 +43,22 @@ export function isStandalone(): boolean {
   )
 }
 
+type RelatedAppsNavigator = {
+  getInstalledRelatedApps?: () => Promise<unknown[]>
+}
+
+// Chrome on Android lists the home screen app here when it is installed. The
+// manifest must name itself in related_applications for this to work. Other
+// browsers cannot tell, so they count as not installed.
+export async function isAppInstalled(nav: RelatedAppsNavigator): Promise<boolean> {
+  try {
+    const apps = await nav.getInstalledRelatedApps?.()
+    return (apps?.length ?? 0) > 0
+  } catch {
+    return false
+  }
+}
+
 export function currentDevice(): Device {
   return {
     userAgent: navigator.userAgent,
