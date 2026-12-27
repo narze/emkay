@@ -4,6 +4,7 @@ import {
   chromeIntentUrl,
   detectInAppBrowser,
   detectPlatform,
+  isAppInstalled,
   mustInstall,
 } from "./install"
 
@@ -67,5 +68,27 @@ describe("chromeIntentUrl", () => {
     expect(chromeIntentUrl(new URL("https://example.com/a?b=1"))).toBe(
       "intent://example.com/a?b=1#Intent;scheme=https;package=com.android.chrome;end",
     )
+  })
+})
+
+describe("isAppInstalled", () => {
+  it("is true when the browser reports the installed app", async () => {
+    const app = { platform: "webapp", url: "https://emkay.narze.net/manifest.json" }
+    expect(await isAppInstalled({ getInstalledRelatedApps: async () => [app] })).toBe(true)
+  })
+
+  it("is false when no app is installed", async () => {
+    expect(await isAppInstalled({ getInstalledRelatedApps: async () => [] })).toBe(false)
+  })
+
+  it("is false when the browser cannot tell", async () => {
+    expect(await isAppInstalled({})).toBe(false)
+    expect(
+      await isAppInstalled({
+        getInstalledRelatedApps: async () => {
+          throw new Error("not allowed")
+        },
+      }),
+    ).toBe(false)
   })
 })

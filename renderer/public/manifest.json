@@ -6,6 +6,12 @@
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#ffffff",
+  "related_applications": [
+    {
+      "platform": "webapp",
+      "url": "https://emkay.narze.net/manifest.json"
+    }
+  ],
   "icons": [
     {
       "src": "/icons/mkone-192.png",
